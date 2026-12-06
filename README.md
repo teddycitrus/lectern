@@ -63,6 +63,8 @@
 <!-- ABOUT THE PROJECT -->
 ## About The Project
 
+<img width="800" alt="Lectern classroom" src="docs/classroom.png" />
+
 Lectern is a local rebuild of [OpenMAIC](https://github.com/THU-MAIC/OpenMAIC), the multi-agent interactive classroom from Tsinghua. You type a topic or attach PDFs, and it generates a full lesson: slides, quizzes and interactive simulations, each with a lecture script. Then it teaches it. A teacher agent talks through the slides with a spotlight and laser pointer, AI classmates raise their hands with questions, and you can interrupt at any point to ask your own. Answers are built up on a whiteboard step by step.
 
 Key capabilities:
@@ -292,15 +294,15 @@ Project Link: [https://github.com/teddycitrus/lectern](https://github.com/teddyc
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- MARKDOWN LINKS & BADGES -->
-[contributors-shield]: https://img.shields.io/github/contributors/teddycitrus/lectern.svg?style=for-the-badge
+[contributors-shield]: https://img.shields.io/github/contributors/teddycitrus/lectern.svg?style=for-the-badge&cacheSeconds=60
 [contributors-url]: https://github.com/teddycitrus/lectern/graphs/contributors
-[forks-shield]: https://img.shields.io/github/forks/teddycitrus/lectern.svg?style=for-the-badge
+[forks-shield]: https://img.shields.io/github/forks/teddycitrus/lectern.svg?style=for-the-badge&cacheSeconds=60
 [forks-url]: https://github.com/teddycitrus/lectern/network/members
-[stars-shield]: https://img.shields.io/github/stars/teddycitrus/lectern.svg?style=for-the-badge
+[stars-shield]: https://img.shields.io/github/stars/teddycitrus/lectern.svg?style=for-the-badge&cacheSeconds=60
 [stars-url]: https://github.com/teddycitrus/lectern/stargazers
-[issues-shield]: https://img.shields.io/github/issues/teddycitrus/lectern.svg?style=for-the-badge
+[issues-shield]: https://img.shields.io/github/issues/teddycitrus/lectern.svg?style=for-the-badge&cacheSeconds=60
 [issues-url]: https://github.com/teddycitrus/lectern/issues
-[license-shield]: https://img.shields.io/github/license/teddycitrus/lectern.svg?style=for-the-badge
+[license-shield]: https://img.shields.io/github/license/teddycitrus/lectern.svg?style=for-the-badge&cacheSeconds=60
 [license-url]: https://github.com/teddycitrus/lectern/blob/main/LICENSE
 
 [Next.js-badge]: https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white
