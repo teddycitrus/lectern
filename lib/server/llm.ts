@@ -2,7 +2,7 @@ import 'server-only';
 
 /**
  * Minimal OpenAI-compatible chat client.
- * Works with GLM (Zhipu / z.ai), OpenAI, Ollama and any other
+ * Works with GLM (Zhipu / z.ai), Mistral, OpenAI, Ollama and any other
  * OpenAI-compatible endpoint. Configured from environment variables.
  */
 
@@ -15,7 +15,7 @@ export interface ChatMessage {
 export type Effort = 'low' | 'high' | 'max';
 
 export interface LLMConfig {
-  provider: 'glm' | 'openai' | 'compatible';
+  provider: 'glm' | 'mistral' | 'openai' | 'compatible';
   baseUrl: string;
   apiKey: string;
   model: string;
@@ -32,6 +32,15 @@ export function getLLMConfig(): LLMConfig {
       apiKey: env.GLM_API_KEY,
       model: env.LLM_MODEL || 'glm-5.3',
       fastModel: env.LLM_FAST_MODEL || env.LLM_MODEL || 'glm-5.3',
+    };
+  }
+  if (env.MISTRAL_API_KEY) {
+    return {
+      provider: 'mistral',
+      baseUrl: env.MISTRAL_BASE_URL || 'https://api.mistral.ai/v1',
+      apiKey: env.MISTRAL_API_KEY,
+      model: env.LLM_MODEL || 'mistral-large-latest',
+      fastModel: env.LLM_FAST_MODEL || 'mistral-small-latest',
     };
   }
   if (env.LLM_BASE_URL) {
@@ -53,7 +62,7 @@ export function getLLMConfig(): LLMConfig {
     };
   }
   throw new Error(
-    'No LLM configured. Set GLM_API_KEY (or OPENAI_API_KEY, or LLM_BASE_URL) in .env.local.',
+    'No LLM configured. Set GLM_API_KEY, MISTRAL_API_KEY, OPENAI_API_KEY or LLM_BASE_URL in .env.local.',
   );
 }
 
@@ -67,6 +76,24 @@ export interface CallOptions {
   signal?: AbortSignal;
   /** Ask the server for a JSON object response when supported. */
   json?: boolean;
+}
+
+/**
+ * Mistral reasoning depth. Large 4 always reasons and takes low, medium or high;
+ * other current models (Small 4) take "none" for plain fast answers.
+ */
+function mistralEffort(model: string, effort: Effort | undefined): string {
+  if (/large/i.test(model)) return effort === 'max' ? 'high' : effort === 'high' ? 'medium' : 'low';
+  return 'none';
+}
+
+/** Message content as plain text. Mistral reasoning models return an array of thinking and text chunks. */
+function textOf(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((c) => (c && typeof c === 'object' && (c as { type?: string }).type === 'text' ? String((c as { text?: unknown }).text ?? '') : ''))
+    .join('');
 }
 
 function buildBody(cfg: LLMConfig, opts: CallOptions, stream: boolean) {
@@ -86,6 +113,9 @@ function buildBody(cfg: LLMConfig, opts: CallOptions, stream: boolean) {
     if (opts.temperature !== undefined) body.temperature = opts.temperature;
   } else if (cfg.provider === 'openai') {
     body.reasoning_effort = opts.effort === 'max' ? 'high' : opts.effort === 'high' ? 'medium' : 'low';
+  } else if (cfg.provider === 'mistral') {
+    body.reasoning_effort = mistralEffort(body.model as string, opts.effort ?? (opts.fast ? 'low' : 'high'));
+    if (opts.temperature !== undefined) body.temperature = opts.temperature;
   } else if (opts.temperature !== undefined) {
     body.temperature = opts.temperature;
   }
@@ -130,8 +160,8 @@ export async function callLLM(opts: CallOptions): Promise<string> {
   const cfg = getLLMConfig();
   const res = await post(cfg, buildBody(cfg, opts, false), opts.signal);
   const data = await res.json();
-  const content = data?.choices?.[0]?.message?.content;
-  if (typeof content !== 'string') throw new Error('LLM returned no content');
+  const content = textOf(data?.choices?.[0]?.message?.content);
+  if (!content) throw new Error('LLM returned no content');
   return content;
 }
 
@@ -149,8 +179,32 @@ export interface ToolCall {
 }
 export type ToolMessage =
   | { role: 'system' | 'user'; content: string }
-  | { role: 'assistant'; content: string | null; tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[] }
+  | { role: 'assistant'; content: unknown; tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[] }
   | { role: 'tool'; tool_call_id: string; content: string };
+
+/**
+ * Mistral's tool format: tool results carry the function name, assistant
+ * tool-call turns use "" rather than null, and back-to-back user messages merge.
+ */
+function mistralToolMessages(messages: ToolMessage[]): unknown[] {
+  const names = new Map<string, string>();
+  const out: Record<string, unknown>[] = [];
+  for (const m of messages) {
+    if (m.role === 'assistant') {
+      for (const c of m.tool_calls ?? []) names.set(c.id, c.function.name);
+      out.push({ ...m, content: m.content ?? '' });
+    } else if (m.role === 'tool') {
+      out.push({ ...m, name: names.get(m.tool_call_id) ?? 'tool' });
+    } else if (m.role === 'user' && out.at(-1)?.role === 'user') {
+      out[out.length - 1] = { role: 'user', content: `${out.at(-1)!.content}
+
+${m.content}` };
+    } else {
+      out.push({ ...m });
+    }
+  }
+  return out;
+}
 
 /** One assistant step with tools available. Returns text and any tool calls. */
 export async function callWithTools(opts: {
@@ -161,9 +215,10 @@ export async function callWithTools(opts: {
   signal?: AbortSignal;
 }): Promise<{ content: string; toolCalls: ToolCall[]; raw: ToolMessage }> {
   const cfg = getLLMConfig();
+  const model = opts.fast ? cfg.fastModel : cfg.model;
   const body: Record<string, unknown> = {
-    model: opts.fast ? cfg.fastModel : cfg.model,
-    messages: opts.messages,
+    model,
+    messages: cfg.provider === 'mistral' ? mistralToolMessages(opts.messages) : opts.messages,
     tools: opts.tools.map((t) => ({ type: 'function', function: t })),
     tool_choice: 'auto',
     stream: false,
@@ -174,6 +229,8 @@ export async function callWithTools(opts: {
   } else if (cfg.provider === 'openai') {
     // Chat Completions only accepts function tools with reasoning off.
     body.reasoning_effort = 'none';
+  } else if (cfg.provider === 'mistral') {
+    body.reasoning_effort = mistralEffort(model, opts.effort);
   }
   const res = await post(cfg, body, opts.signal);
   const data = await res.json();
@@ -189,7 +246,7 @@ export async function callWithTools(opts: {
     return { id: c.id, name: c.function.name, arguments: args };
   });
   return {
-    content: typeof msg.content === 'string' ? msg.content : '',
+    content: textOf(msg.content),
     toolCalls,
     raw: { role: 'assistant', content: msg.content ?? null, ...(calls.length ? { tool_calls: calls.map((c) => ({ id: c.id, type: 'function' as const, function: c.function })) } : {}) },
   };
@@ -216,8 +273,8 @@ export async function* streamLLM(opts: CallOptions): AsyncGenerator<string> {
       if (payload === '[DONE]') return;
       try {
         const json = JSON.parse(payload);
-        const delta = json?.choices?.[0]?.delta?.content;
-        if (typeof delta === 'string' && delta) yield delta;
+        const delta = textOf(json?.choices?.[0]?.delta?.content);
+        if (delta) yield delta;
       } catch {
         // ignore keep-alive or partial lines
       }

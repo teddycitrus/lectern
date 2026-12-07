@@ -72,7 +72,7 @@ Key capabilities:
 * **A lecture that plays itself**: speech, spotlight, laser, whiteboard and widget actions run on a timeline with pause, speed, auto-play and resume
 * **Live Q&A**: a Director model routes each turn to the teacher, an assistant or a classmate, and their answers stream in with board drawings
 * **Classmates who ask**: students open planned discussions with the question a real student would ask, and the teacher answers it from first principles
-* **Runs on your keys**: GLM 5.3, OpenAI or any OpenAI-compatible server (Ollama, vLLM). Courses are JSON files on disk; there is no database
+* **Runs on your keys**: GLM 5.3, Mistral, OpenAI or any OpenAI-compatible server (Ollama, vLLM). Courses are JSON files on disk; there is no database
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -110,7 +110,7 @@ flowchart LR
     Grade["/api/quiz-grade<br/><sub>short answers</sub>"]
   end
   Store[("data/stages/*.json")]
-  LLM(["GLM, OpenAI or<br/>compatible endpoint"])
+  LLM(["GLM, Mistral, OpenAI<br/>or compatible endpoint"])
 
   User --> Home
   Home -- "files" --> Upload
@@ -186,7 +186,7 @@ Limits that matter:
 ### Prerequisites
 
 * Node.js 20.9 or newer
-* An API key for GLM (z.ai or open.bigmodel.cn) or OpenAI, or a local OpenAI-compatible server
+* An API key for GLM (z.ai or open.bigmodel.cn), Mistral (console.mistral.ai) or OpenAI, or a local OpenAI-compatible server
 
 ### Installation
 
@@ -207,10 +207,10 @@ Limits that matter:
    ```
 
    ```env
-   GLM_API_KEY="your-z.ai-key"
+   MISTRAL_API_KEY="your-mistral-key"
    ```
 
-   For OpenAI set `OPENAI_API_KEY` instead; for Ollama set `LLM_BASE_URL=http://localhost:11434/v1` and `LLM_MODEL`.
+   Mistral uses `mistral-large-latest` to build courses and give thorough answers, and `mistral-small-latest` with reasoning off for routing and quick turns. For GLM set `GLM_API_KEY`; for OpenAI set `OPENAI_API_KEY`; for Ollama set `LLM_BASE_URL=http://localhost:11434/v1` and `LLM_MODEL`.
 
 4. Start the app
    ```sh
