@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { agentArrayText, closeRefusal } from '@/lib/server/classroom/director';
 import { allowedActionsFor, buildChildPrompt, buildDirectorPrompt, buildSceneEvidence, sanitizeVisibleSpeech, type ClassroomContext } from '@/lib/server/classroom/prompts';
 import { readingMs } from '@/lib/client/store';
 import { emptyBoard } from '@/lib/whiteboard';
@@ -52,5 +53,36 @@ describe('reading time', () => {
     expect(readingMs('one two', 1)).toBe(2000);
     expect(readingMs(Array(20).fill('w').join(' '), 1)).toBe(4800);
     expect(readingMs(Array(20).fill('w').join(' '), 2)).toBe(2400);
+  });
+});
+
+describe('agent output shapes', () => {
+  const lines = '{"type":"text","content":"Sum the rows."}\n{"type":"action","name":"wb_draw_latex","params":{"latex":"\\frac{n}{2}"}}\n{"type":"text","content":"Done."}';
+
+  it('keeps a bracketed array as is', () => {
+    expect(agentArrayText('Sure: [{"type":"text","content":"a"}]')).toBe('[{"type":"text","content":"a"}]');
+  });
+
+  it('joins one object per line into an array', () => {
+    const items = JSON.parse(agentArrayText(lines, true)!);
+    expect(items.map((i: { type: string }) => i.type)).toEqual(['text', 'action', 'text']);
+    expect(items[1].params.latex).toBe('\frac{n}{2}');
+  });
+
+  it('streams line-per-object output as a partial array and strips fences', () => {
+    expect(agentArrayText('{"type":"text","content":"Su')).toBe('[{"type":"text","content":"Su');
+    expect(JSON.parse(agentArrayText('```json\n' + lines + '\n```', true)!)).toHaveLength(3);
+    expect(agentArrayText('thinking...')).toBeNull();
+  });
+});
+
+describe('close guard', () => {
+  it('keeps Q&A open after a fresh question', () => {
+    expect(closeRefusal('If b = a, does b change?', 'user_done')).toMatch(/^refused/);
+  });
+  it('allows closing on thanks or a request to resume', () => {
+    expect(closeRefusal('got it, thanks', 'user_done')).toBeNull();
+    expect(closeRefusal('can we go back to the lesson?', 'back_to_lesson')).toBeNull();
+    expect(closeRefusal(undefined, 'user_done')).toBeNull();
   });
 });

@@ -62,6 +62,32 @@ interface Item {
   params?: Record<string, unknown>;
 }
 
+/**
+ * Agent output as JSON array text, or null before any JSON appears. The prompt
+ * asks for an array, but some models (Mistral) write one object per line with
+ * no brackets; those lines are joined into an array.
+ */
+export function agentArrayText(raw: string, final = false): string | null {
+  const s = raw.replace(/^\s*```(?:json)?\s*/i, '');
+  const at = s.search(/[[{]/);
+  if (at < 0) return null;
+  if (s[at] === '[') return s.slice(at);
+  // Strings cannot hold a raw newline, so "}" newline "{" only occurs between objects.
+  const body = s.slice(at).replace(/\}\s*,?\s*\n\s*\{/g, '},{');
+  return final ? `[${body.replace(/\s*```\s*$/, '')}]` : `[${body}`;
+}
+
+/**
+ * A question is not a sign the student is done. Some Director models (Mistral
+ * Small) close Q&A right after answering a fresh question; refuse that.
+ */
+export function closeRefusal(latestUser: string | undefined, endReason: string): string | null {
+  if (endReason === 'user_done' && latestUser?.includes('?')) {
+    return 'refused: the student just asked a question and has not said they are done. Call cue_user instead.';
+  }
+  return null;
+}
+
 function transcript(history: ChatTurnMessage[], agents: Agent[], nickname?: string): string {
   const name = (id?: string) => agents.find((a) => a.id === id)?.name ?? 'Agent';
   const recent = history.slice(-14);
@@ -165,18 +191,19 @@ async function runAgent(
       signal: controller.signal,
     })) {
       raw += delta;
-      const at = raw.indexOf('[');
-      if (at < 0) continue;
+      const arr = agentArrayText(raw);
+      if (!arr) continue;
       try {
-        const items = parsePartial(raw.slice(at), Allow.ALL) as Item[];
+        const items = parsePartial(arr, Allow.ALL) as Item[];
         if (Array.isArray(items)) flush(items, false);
       } catch {
         /* wait for more tokens */
       }
     }
-    const finalItems = parseJsonResponse<Item[]>(raw) ?? null;
+    const finalArr = agentArrayText(raw, true);
+    const finalItems = finalArr ? (parseJsonResponse<Item[]>(finalArr) ?? null) : null;
     if (Array.isArray(finalItems)) flush(finalItems, true);
-    else if (!texts.length && raw.trim() && !raw.trim().startsWith('[')) emitTextUpTo(0, raw.trim());
+    else if (!texts.length && raw.trim() && !finalArr) emitTextUpTo(0, raw.trim());
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     log.error(`agent ${agent.id} failed: ${msg}`);
@@ -283,11 +310,16 @@ Now route the answer. The teacher should answer ${initiator.name}'s question bot
           result = 'ok';
         }
       } else if (call.name === 'close_session') {
+        const reason = String(call.arguments.endReason ?? 'user_done');
+        const refusal = closeRefusal(latestUser, reason);
         if (!anyVisible) {
           refused++;
           result = 'refused: no classroom agent has spoken this turn. Call the teacher for one short closing line first.';
+        } else if (refusal) {
+          refused++;
+          result = refusal;
         } else {
-          endReason = String(call.arguments.endReason ?? 'user_done');
+          endReason = reason;
           terminal = { type: 'done', endReason, closed: true, whiteboard: ctx.whiteboard };
           result = 'ok';
         }

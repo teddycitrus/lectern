@@ -56,8 +56,9 @@ Legend: **Same** matches OpenMAIC, **Changed** deliberate difference (reason giv
 |---|---|---|---|---|
 | Director with tools `read_scene`, `call_agent`, `cue_user`, `close_session` | `director.md` prompt, legacy runtime | `lib/server/classroom/prompts.ts`, `director.ts` | Same | Smoke runs and browser |
 | Guards: no cue before a visible teacher or TA answer, no close before any agent spoke, 3 refusals end the loop | runtime | `runClassroomTurn` | Same | Code review |
+| Closing Q&A right after a question | prompt rule only | `close_session` with `user_done` is refused when the student's last message is a question | Changed | Mistral Small closed 1 of 2 fresh questions before the guard, 0 of 3 after |
 | Loop and retry caps | uncapped retries caused a bug (#2122) | 8 Director steps, 120 s per agent turn | Changed | Code review |
-| Agent output as a JSON array of text and actions, parsed while streaming | child prompt | `runAgent` with `partial-json` | Same | Speech and board actions arrived interleaved in 6 s |
+| Agent output as a JSON array of text and actions, parsed while streaming | child prompt | `runAgent` with `partial-json`; one object per line (Mistral) is also accepted | Same | Speech and board actions arrived interleaved in 6 s |
 | Board actions applied server-side, ids pinned so client and server match | runtime board state | `applyWhiteboardAction` shared by both | Same | `tests/whiteboard.test.ts` |
 | Board summary and overlap warnings given to later agents | child prompt state block | `summarizeBoard`, `boardConflicts` | Same | `tests/whiteboard.test.ts` |
 | Quiz guard before submission, results-aware review after | child prompt | `quizContext` | Same | "Go over my mistakes" reviewed all 3 misses |

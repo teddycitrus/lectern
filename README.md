@@ -169,6 +169,7 @@ A live turn always follows these rules:
 2. `cue_user` is refused until a teacher or assistant has said something visible; `close_session` is refused until any agent has. Three refused calls end the loop.
 3. Agent output is parsed while it streams, so speech and board actions appear as they are written. Board actions are applied on the server first and their ids are pinned, so the client board matches what later agents are told.
 4. A student-opened discussion always starts with that student asking the question.
+5. A Q&A is never closed as "done" right after the student asks a question; the Director has to hand the turn back instead.
 
 Limits that matter:
 
