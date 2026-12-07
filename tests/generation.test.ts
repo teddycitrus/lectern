@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findQuizOptionsContractFailure, normalizeOutlines, parseActions } from '@/lib/server/generation/steps';
+import { findQuizOptionsContractFailure, findStrayCjk, normalizeOutlines, parseActions } from '@/lib/server/generation/steps';
 import { planDiscussionPoints } from '@/lib/server/generation/run';
 import type { Agent, QuizQuestion, SceneOutline } from '@/lib/types';
 
@@ -62,5 +62,19 @@ describe('planDiscussionPoints', () => {
     const pts = planDiscussionPoints(outlines(['slide', 'slide', 'slide', 'quiz', 'slide', 'slide', 'slide', 'slide', 'slide', 'slide', 'slide', 'quiz']), agents(['teacher', 'student']));
     expect(pts.size).toBe(2);
     for (const i of pts) expect(i).toBeGreaterThan(0);
+  });
+});
+
+describe('findStrayCjk', () => {
+  const html = '<button>启动</button>';
+  it('flags Chinese labels in an English course', () => {
+    expect(findStrayCjk(html, 'Teach in English.')).toBe('启动');
+  });
+  it('allows CJK when the course is in Chinese, Japanese or Korean', () => {
+    expect(findStrayCjk(html, 'Teach in Chinese (Simplified).')).toBeNull();
+    expect(findStrayCjk(html, '请用中文授课')).toBeNull();
+  });
+  it('passes plain English widgets', () => {
+    expect(findStrayCjk('<button>Start</button>', 'Teach in English.')).toBeNull();
   });
 });

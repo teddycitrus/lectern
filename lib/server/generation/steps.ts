@@ -491,6 +491,20 @@ export async function generateQuizContent(outline: SceneOutline, languageDirecti
 
 // ---------------------------------------------------------------- interactive content
 
+const CJK = /[぀-ヿ㐀-䶿一-鿿가-힯]+/;
+const CJK_COURSE = /chinese|mandarin|cantonese|japanese|korean|[぀-ヿ㐀-䶿一-鿿가-힯]/i;
+
+/**
+ * The widget templates came from a Chinese project, and models sometimes copy their
+ * Chinese button labels into courses in other languages. Returns the first CJK run
+ * found in a course whose language directive is not Chinese, Japanese or Korean.
+ */
+export function findStrayCjk(html: string, languageDirective: string): string | null {
+  if (CJK_COURSE.test(languageDirective)) return null;
+  const m = html.match(CJK);
+  return m ? m[0].slice(0, 20) : null;
+}
+
 /** Compile (never run) every classic inline script; a syntax error means an inert widget. */
 export function findScriptSyntaxFailure(html: string): string | null {
   const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
@@ -576,6 +590,8 @@ Write every visible UI string (buttons, labels, status text, hints, tooltips) in
   if (!html) throw new InvalidModelOutput('Widget response had no HTML document');
   const syntax = findScriptSyntaxFailure(html);
   if (syntax) throw new InvalidModelOutput(`Widget has invalid inline JavaScript (${syntax})`);
+  const stray = findStrayCjk(html, lang);
+  if (stray) throw new InvalidModelOutput(`Widget contains CJK text in a non-CJK course ("${stray}")`);
   return { html: postProcessInteractiveHtml(html), widgetType: wt, widgetConfig: extractWidgetConfig(html, wt) };
 }
 
