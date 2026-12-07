@@ -63,7 +63,7 @@
 <!-- ABOUT THE PROJECT -->
 ## About The Project
 
-<img width="800" alt="Lectern classroom" src="docs/classroom.png" />
+<img width="800" alt="Lectern demo: picking a topic, a narrated slide, a live question, a classmate discussion, a quiz and an interactive lab" src="docs/demo.gif" />
 
 Lectern is a local rebuild of [OpenMAIC](https://github.com/THU-MAIC/OpenMAIC), the multi-agent interactive classroom from Tsinghua. You type a topic or attach PDFs, and it generates a full lesson: slides, quizzes and interactive simulations, each with a lecture script. Then it teaches it. A teacher agent talks through the slides with a spotlight and laser pointer, AI classmates raise their hands with questions, and you can interrupt at any point to ask your own. Answers are built up on a whiteboard step by step.
 

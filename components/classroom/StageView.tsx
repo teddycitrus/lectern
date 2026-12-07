@@ -33,7 +33,7 @@ export function StageView() {
 
   if (scene.type === 'quiz')
     return (
-      <Frame>
+      <Frame themed>
         <div key={scene.id} className="scene-in h-full overflow-hidden">
           <QuizView scene={scene} />
         </div>
@@ -77,12 +77,13 @@ export function StageView() {
   );
 }
 
-function Frame({ children, wide, progress }: { children?: React.ReactNode; wide?: boolean; progress?: boolean }) {
+/** Slides and widgets are always drawn on white; quizzes are app UI and follow the theme. */
+function Frame({ children, wide, progress, themed }: { children?: React.ReactNode; wide?: boolean; progress?: boolean; themed?: boolean }) {
   return (
     <div className="h-full w-full px-5 pb-4 pt-1">
       <div className="flex h-full w-full items-center justify-center" style={{ containerType: 'size' }}>
         <div
-          className="relative overflow-hidden rounded-xl bg-white text-zinc-900 shadow-float ring-1 ring-black/[0.06] dark:ring-white/10"
+          className={`relative overflow-hidden rounded-xl shadow-float ring-1 ring-black/[0.06] dark:ring-white/10 ${themed ? 'bg-bg text-ink' : 'bg-white text-zinc-900'}`}
           style={wide ? { width: '100%', height: '100%' } : { width: 'min(100cqw, calc(100cqh * 16 / 9))', aspectRatio: '16 / 9' }}
         >
           {children}
