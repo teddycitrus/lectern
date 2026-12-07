@@ -66,7 +66,18 @@ export async function listStages(): Promise<StageSummary[]> {
   const out: StageSummary[] = [];
   for (const n of names) {
     const s = await loadStage(n.slice(0, -5));
-    if (s) out.push({ id: s.id, name: s.name, createdAt: s.createdAt, sceneCount: s.scenes.length, status: s.status });
+    if (s)
+      out.push({
+        id: s.id,
+        name: s.name,
+        createdAt: s.createdAt,
+        sceneCount: s.scenes.length,
+        outlineCount: s.outlines.length,
+        status: s.status,
+        buildRunId: s.status === 'generating' ? s.buildRunId : undefined,
+        agents: s.agents.map(({ id, name, avatar, color, role }) => ({ id, name, avatar, color, role })),
+      });
   }
   return out.sort((a, b) => b.createdAt - a.createdAt);
 }
+

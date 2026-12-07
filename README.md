@@ -98,12 +98,13 @@ flowchart LR
   User([Learner])
   subgraph Browser
     Home["Home<br/><sub>topic, materials, roster</sub>"]
-    Gen["Generating page<br/><sub>step progress</sub>"]
+    Gen["Generating page<br/><sub>progress bar and ETA</sub>"]
     Room["Classroom<br/><sub>playback engine, board, chat</sub>"]
   end
   subgraph Server["Next.js server"]
     Upload["/api/upload<br/><sub>PDF and text to sources</sub>"]
     Start["/api/generate<br/><sub>starts a run</sub>"]
+    Extend["/api/stages/:id/extend<br/><sub>adds scenes to a room</sub>"]
     Run["Generation run<br/><sub>outline, roster, scenes</sub>"]
     Events["/api/generate/:runId<br/><sub>SSE progress</sub>"]
     Chat["/api/chat<br/><sub>Director loop, SSE</sub>"]
@@ -116,6 +117,8 @@ flowchart LR
   Home -- "files" --> Upload
   Home -- "requirement, source text" --> Start
   Start --> Run
+  Room -. "new files" .-> Extend
+  Extend --> Run
   Run -- "events" --> Events
   Events -- "course_created" --> Gen
   Gen --> Room
@@ -162,6 +165,9 @@ Generation always runs in this order:
 2. Slide, quiz and widget content is built ahead up to `PARALLEL_SCENE_CONCURRENCY` scenes at a time (default 3).
 3. Lecture scripts are written strictly in order, each continuing from the previous scene's last lines. One or two slide pages are marked as planned student questions.
 4. Each finished scene is appended to the course file, and the first one redirects the browser into the classroom.
+5. An extend run (Add materials) reuses the room's roster, plans 3 to 8 new scenes that do not repeat the existing outline, and builds them after the last scene, continuing from its final lines. Only one run per room at a time; a second request gets a 409.
+
+Progress is weighted by measured step cost (outline 3, roster 0.5, scene content 4, lecture script 2 per scene). Time left is the elapsed time extrapolated from the completed fraction, shown once at least 6% is done.
 
 A live turn always follows these rules:
 
@@ -225,7 +231,7 @@ Limits that matter:
 <!-- USAGE -->
 ## Usage
 
-Type what you want to learn on the home page, attach slides or notes if you have them, and press **Enter classroom**. Turn on **Interactive** for a lesson built mostly from simulations, diagrams and code playgrounds. The classmates button picks the roster: generated for the topic, or chosen from the six built-in roles.
+Type what you want to learn on the home page, attach slides or notes if you have them, and press **Build room**. Your rooms are listed below the prompt; rooms still building show a live progress bar with time left. Turn on **Interactive** for a lesson built mostly from simulations, diagrams and code playgrounds. The **Class** button picks the roster: generated for the topic, or chosen from the six built-in roles.
 
 ### In the classroom
 
@@ -239,6 +245,8 @@ Type what you want to learn on the home page, attach slides or notes if you have
 | Thorough / Concise | Step-by-step answers built up from basics, or OpenMAIC's one-to-two sentence answers |
 | Notes | The lecture transcript; click a line to replay from there |
 | Go over my mistakes | After a quiz, the teacher walks through what you missed |
+| Add materials | Upload more files to this room; new scenes are planned around them and appended while you keep watching |
+| Hover a teacher or classmate | Shows their name, role and a one-line profile |
 
 ### Keyboard shortcuts
 

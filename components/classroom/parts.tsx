@@ -53,7 +53,7 @@ export function IconButton({
       aria-pressed={active}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:pointer-events-none disabled:opacity-35 ${active ? 'bg-primary-soft text-primary hover:bg-primary-soft hover:text-primary' : ''} ${className}`}
+      className={`inline-flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:pointer-events-none disabled:opacity-35 ${active ? 'bg-primary-soft text-primary-ink hover:bg-primary-soft hover:text-primary-ink' : ''} ${className}`}
     >
       {children}
     </button>

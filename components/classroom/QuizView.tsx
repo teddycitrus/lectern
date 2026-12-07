@@ -166,7 +166,7 @@ function QuestionCard({
             <div className="rounded-lg bg-surface-2 p-3 text-sm">{String(value ?? '')}</div>
             {result?.aiComment && (
               <div className="rounded-lg bg-primary-soft p-3 text-sm">
-                <span className="font-semibold text-primary">
+                <span className="font-semibold text-primary-ink">
                   Feedback ({result.earned}/{q.points ?? 1})
                 </span>
                 <p className="mt-1">{result.aiComment}</p>

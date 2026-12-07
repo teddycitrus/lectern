@@ -8,6 +8,10 @@ import { Dock } from './Dock';
 import { SceneSidebar } from './SceneSidebar';
 import { StageView } from './StageView';
 import { ThemeToggle } from '../ThemeToggle';
+import { BuildProgress } from '../BuildProgress';
+import { FilePlus } from '../icons';
+import { AddMaterials } from './AddMaterials';
+import { useBuildProgress } from '@/lib/client/build';
 
 export function Classroom({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
@@ -18,6 +22,9 @@ export function Classroom({ id }: { id: string }) {
   const fullscreen = useClassroom((s) => s.fullscreen);
   const depth = useClassroom((s) => s.depth);
   const status = stage?.id === id ? stage.status : undefined;
+  const [addOpen, setAddOpen] = useState(false);
+  const [reload, setReload] = useState(0);
+  const build = useBuildProgress(status === 'generating' ? stage?.buildRunId : null);
 
   // Load, then poll while scenes are still being generated.
   useEffect(() => {
@@ -42,7 +49,7 @@ export function Classroom({ id }: { id: string }) {
       stop = true;
       clearTimeout(timer);
     };
-  }, [id]);
+  }, [id, reload]);
 
   useEffect(() => {
     try {
@@ -83,7 +90,7 @@ export function Classroom({ id }: { id: string }) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3">
         <p className="text-lg font-semibold">{error}</p>
-        <Link href="/" className="text-sm text-primary hover:underline">
+        <Link href="/" className="text-sm text-primary-ink hover:underline">
           Back to home
         </Link>
       </div>
@@ -100,15 +107,31 @@ export function Classroom({ id }: { id: string }) {
       {sidebarOpen && !fullscreen && <SceneSidebar />}
       <main className="flex min-w-0 flex-1 flex-col">
         {!fullscreen && (
-          <header className="flex h-14 shrink-0 items-center gap-4 px-6">
-            <div className="min-w-0">
-              <h1 className="truncate text-lg font-bold leading-tight">{scene?.title ?? stage.name}</h1>
-              <p className="truncate text-xs text-muted">
-                {stage.name}
-                {status === 'generating' && ` · generating ${stage.scenes.length}/${stage.outlines.length}`}
-              </p>
+          <header className="flex h-16 shrink-0 items-center gap-4 px-6 lg:gap-6">
+            <div className="min-w-24 shrink">
+              <h1 key={scene?.id} className="pop-in truncate text-[17px] font-semibold leading-tight tracking-tight">{scene?.title ?? stage.name}</h1>
+              <p className="mt-0.5 truncate text-[12.5px] text-muted">{stage.name}</p>
             </div>
+            {status === 'generating' && (
+              <BuildProgress
+                compact
+                className="w-40 min-w-16 shrink-[2] lg:w-64"
+                fraction={build?.fraction ?? stage.scenes.length / Math.max(1, stage.outlines.length)}
+                label={build ? (build.retry ?? build.phase) : 'Starting'}
+                etaMs={build && !build.lost ? build.etaMs : undefined}
+              />
+            )}
             <div className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAddOpen(true)}
+                disabled={status === 'generating'}
+                title={status === 'generating' ? 'Wait for this room to finish building' : 'Add files and build more scenes'}
+                aria-label="Add materials"
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-line px-2.5 text-[12.5px] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:pointer-events-none disabled:opacity-40 lg:px-3"
+              >
+                <FilePlus size={15} /> <span className="hidden lg:inline">Add materials</span>
+              </button>
               <div className="flex h-8 items-center rounded-lg bg-surface-2 p-0.5 text-[12px] font-medium" role="radiogroup" aria-label="Answer depth">
                 {(['thorough', 'concise'] as const).map((d) => (
                   <button
@@ -139,6 +162,7 @@ export function Classroom({ id }: { id: string }) {
         <Dock />
       </main>
       {chatOpen && !fullscreen && <ChatPanel />}
+      {addOpen && <AddMaterials stageId={id} interactiveDefault={stage.interactiveMode} onClose={() => setAddOpen(false)} onStarted={() => setReload((n) => n + 1)} />}
     </div>
   );
 }

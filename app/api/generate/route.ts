@@ -13,6 +13,7 @@ export async function POST(req: Request) {
         ? { mode: 'preset', agentIds: body.agents.agentIds.map(String) }
         : { mode: 'auto' },
     userProfile: body.userProfile,
+    materials: Array.isArray(body.materials) ? body.materials.slice(0, 5).map((m) => ({ name: String(m.name).slice(0, 200), pages: typeof m.pages === 'number' ? m.pages : undefined })) : undefined,
   });
   return Response.json({ runId: run.id, stageId: run.stageId });
 }

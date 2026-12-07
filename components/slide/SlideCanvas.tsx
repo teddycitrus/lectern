@@ -286,19 +286,19 @@ function Spotlight({ elements, fx, W, H }: { elements: SlideElement[]; fx: NonNu
     return () => cancelAnimationFrame(t);
   }, []);
   if (!r) return null;
-  const pad = tight ? 8 : 40;
+  const pad = tight ? 10 : 48;
   const hole = { x: r.x - pad, y: r.y - pad, width: r.w + pad * 2, height: r.h + pad * 2 };
-  const trans = 'all 0.6s cubic-bezier(0.16,1,0.3,1)';
+  const trans = 'all 0.7s cubic-bezier(0.16,1,0.3,1)';
   return (
     <svg className="pointer-events-none absolute inset-0 z-20" width={W} height={H}>
       <defs>
         <mask id={`spot-${fx.key}`}>
           <rect width={W} height={H} fill="white" />
-          <rect {...hole} rx={10} fill="black" style={{ transition: trans }} />
+          <rect {...hole} rx={14} fill="black" style={{ transition: trans }} />
         </mask>
       </defs>
-      <rect width={W} height={H} fill={`rgba(0,0,0,${fx.dimOpacity ?? 0.5})`} mask={`url(#spot-${fx.key})`} style={{ transition: 'opacity 0.3s' }} />
-      <rect {...hole} rx={10} fill="none" stroke="rgba(255,255,255,0.7)" strokeWidth={2} style={{ transition: trans, opacity: tight ? 1 : 0 }} />
+      <rect width={W} height={H} fill={`rgba(9,9,11,${Math.min(0.55, fx.dimOpacity ?? 0.45)})`} mask={`url(#spot-${fx.key})`} style={{ transition: 'opacity 0.45s ease', opacity: tight ? 1 : 0 }} />
+      <rect {...hole} rx={14} fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.5} style={{ transition: trans, opacity: tight ? 1 : 0 }} />
     </svg>
   );
 }
@@ -317,8 +317,8 @@ function Laser({ elements, fx, W, H }: { elements: SlideElement[]; fx: NonNullab
   if (!target) return null;
   const color = fx.color || '#ff3b30';
   return (
-    <div className="pointer-events-none absolute z-30" style={{ left: pos.x, top: pos.y, transition: 'left 0.5s ease-out, top 0.5s ease-out' }}>
-      <span className="absolute h-3 w-3 rounded-full" style={{ background: color, transform: 'translate(-50%,-50%)', boxShadow: `0 0 12px 4px ${color}88` }} />
+    <div className="pointer-events-none absolute z-30" style={{ left: pos.x, top: pos.y, transition: 'left 0.65s cubic-bezier(0.16,1,0.3,1), top 0.65s cubic-bezier(0.16,1,0.3,1)', animation: 'fade-in 0.2s both' }}>
+      <span className="absolute h-3.5 w-3.5 rounded-full border-2 border-white" style={{ background: color, transform: 'translate(-50%,-50%)', boxShadow: `0 0 0 1px ${color}55, 0 0 16px 4px ${color}66` }} />
       <span className="absolute h-3 w-3 rounded-full border-2" style={{ borderColor: color, animation: 'ping-ring 1.5s ease-out infinite' }} />
     </div>
   );
@@ -332,6 +332,7 @@ export function SlideCanvas({
   effects,
   animate,
   leaving,
+  enter,
 }: {
   elements: SlideElement[];
   background?: SlideBackground;
@@ -342,7 +343,17 @@ export function SlideCanvas({
   animate?: boolean;
   /** Ids of elements animating out. */
   leaving?: Set<string>;
+  /** Slide mode: elements rise in once, in reading order (top to bottom, left to right). */
+  enter?: boolean;
 }) {
+  const order = useMemo(() => {
+    if (!enter) return null;
+    const rank = new Map<string, number>();
+    [...elements]
+      .sort((a, b) => Math.round(a.top / 40) - Math.round(b.top / 40) || a.left - b.left)
+      .forEach((el, i) => rank.set(el.id, i));
+    return rank;
+  }, [enter, elements]);
   return (
     <div className="relative overflow-hidden" style={{ width, height, ...bgStyle(background) }}>
       {elements.map((el, i) => (
@@ -350,8 +361,14 @@ export function SlideCanvas({
           key={el.id}
           el={el}
           animate={animate}
-          className={animate ? (leaving?.has(el.id) ? 'wb-el-out' : 'wb-el') : undefined}
-          extraStyle={leaving?.has(el.id) ? ({ ['--wb-rot' as string]: `${i % 2 ? -4 : 4}deg`, animationDelay: `${(elements.length - i - 1) * 55}ms` } as CSSProperties) : undefined}
+          className={animate ? (leaving?.has(el.id) ? 'wb-el-out' : 'wb-el') : order ? 'el-in' : undefined}
+          extraStyle={
+            leaving?.has(el.id)
+              ? ({ ['--wb-rot' as string]: `${i % 2 ? -4 : 4}deg`, animationDelay: `${(elements.length - i - 1) * 55}ms` } as CSSProperties)
+              : order
+                ? { animationDelay: `${120 + Math.min(order.get(el.id) ?? 0, 14) * 55}ms` }
+                : undefined
+          }
         />
       ))}
       {effects?.spotlight && <Spotlight key={`s${effects.spotlight.key}`} elements={elements} fx={effects.spotlight} W={width} H={height} />}

@@ -28,7 +28,7 @@ export function Whiteboard() {
       style={{ animation: closing ? 'board-out 0.5s ease-in both' : 'board-in 0.7s cubic-bezier(0.22,1.3,0.36,1) both' }}
     >
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
-        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary-soft text-primary">
+        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary-soft text-primary-ink">
           <Pencil size={14} />
         </span>
         <span className="text-[13px] font-semibold">Whiteboard</span>

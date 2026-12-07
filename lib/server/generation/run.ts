@@ -23,9 +23,19 @@ export interface RunInput {
   interactiveMode?: boolean;
   agents: { mode: 'auto' } | { mode: 'preset'; agentIds: string[] };
   userProfile?: { nickname?: string; bio?: string };
+  materials?: { name: string; pages?: number }[];
 }
 
-export type RunEvent =
+export interface ExtendInput {
+  stageId: string;
+  pdfText: string;
+  focus?: string;
+  interactiveMode?: boolean;
+  materials?: { name: string; pages?: number }[];
+  userProfile?: { nickname?: string; bio?: string };
+}
+
+type RunEventBody =
   | { type: 'state'; state: 'outlining' | 'generating' | 'completed' | 'failed' }
   | { type: 'step_started' | 'step_completed'; step: string }
   | { type: 'step_retry'; step: string; attempt: number; maxAttempts: number; reason: string }
@@ -37,6 +47,9 @@ export type RunEvent =
   | { type: 'scene_ready'; index: number; sceneId: string }
   | { type: 'completed'; stageId: string }
   | { type: 'error'; error: string };
+
+/** Every event carries its server time so clients can estimate time left. */
+export type RunEvent = RunEventBody & { t: number };
 
 interface Run {
   id: string;
@@ -54,9 +67,14 @@ export function getRun(id: string): Run | undefined {
   return runs.get(id);
 }
 
-function emit(run: Run, e: RunEvent) {
+function emit(run: Run, body: RunEventBody) {
+  const e = { ...body, t: Date.now() } as RunEvent;
   run.events.push(e);
   for (const l of run.listeners) l(e);
+}
+
+export function isRunLive(id: string | undefined): boolean {
+  return !!id && !!runs.get(id) && !runs.get(id)!.done;
 }
 
 // Retry policy from OpenMAIC: 2 retries for the first scene, 5 for later scenes,
@@ -95,9 +113,18 @@ async function buildContent(outline: SceneOutline, directive: string, agents: Ag
 }
 
 export function startRun(input: RunInput): Run {
-  const run: Run = { id: nanoid(10), stageId: nanoid(12), events: [], listeners: new Set(), done: false };
+  return launch(nanoid(12), (run) => execute(run, input));
+}
+
+/** Adds scenes built from new materials to the end of an existing room. */
+export function startExtendRun(input: ExtendInput): Run {
+  return launch(input.stageId, (run) => extend(run, input));
+}
+
+function launch(stageId: string, body: (run: Run) => Promise<void>): Run {
+  const run: Run = { id: nanoid(10), stageId, events: [], listeners: new Set(), done: false };
   runs.set(run.id, run);
-  void execute(run, input).catch((e) => {
+  void body(run).catch((e) => {
     const msg = e instanceof Error ? e.message : String(e);
     log.error(msg);
     emit(run, { type: 'error', error: msg });
@@ -105,6 +132,9 @@ export function startRun(input: RunInput): Run {
     void updateStage(run.stageId, (s) => {
       s.status = s.scenes.length ? 'ready' : 'failed';
       s.error = msg;
+      s.buildRunId = undefined;
+      const built = new Set(s.scenes.map((x) => x.outlineId));
+      s.outlines = s.outlines.filter((x) => built.has(x.id));
     });
   }).finally(() => {
     run.done = true;
@@ -150,25 +180,75 @@ async function execute(run: Run, input: RunInput) {
     scenes: [],
     status: 'generating',
     interactiveMode: input.interactiveMode,
+    buildRunId: run.id,
+    materials: input.materials?.map((m) => ({ ...m, addedAt: Date.now() })),
   };
   await saveStage(stage);
+  await buildScenes(run, stage, outline.outlines, { startOrder: 0, previousSpeeches: [], userProfile: input.userProfile });
+}
 
-  // Content may be prewarmed in parallel (OpenMAIC: PARALLEL_SCENE_CONCURRENCY, default serial).
-  // Actions stay strictly ordered because each page continues from the previous page's speech.
+async function extend(run: Run, input: ExtendInput) {
+  const base = await loadStage(input.stageId);
+  if (!base) throw new Error('Room not found');
+  if (base.status === 'generating') throw new Error('This room is still building');
+  await updateStage(base.id, (s) => {
+    s.status = 'generating';
+    s.buildRunId = run.id;
+    s.error = undefined;
+  });
+  emit(run, { type: 'state', state: 'outlining' });
+  emit(run, { type: 'agents', agents: base.agents });
+  const covered = base.outlines.map((o, i) => `${i + 1}. ${o.title}`).join('\n');
+  const requirement = [
+    base.requirement,
+    input.focus?.trim() ? `Focus for this addition: ${input.focus.trim()}` : '',
+    `This adds new scenes to the end of an existing course called "${base.name}". It already covers:\n${covered}\n\nPlan only new scenes for material in the new source documents that the existing scenes do not cover. Do not repeat an introduction or the existing topics. Keep it focused: usually 3 to 8 scenes, ending with a short quiz.`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  const outline: OutlineResult = await step(run, 'outline', 2, () =>
+    generateOutline({ requirement, pdfText: input.pdfText, interactiveMode: input.interactiveMode, userProfile: input.userProfile }),
+  );
+  emit(run, { type: 'outline_ready', outline: outline.outlines });
+  emit(run, { type: 'state', state: 'generating' });
+  const stage = await updateStage(base.id, (s) => {
+    s.outlines.push(...outline.outlines);
+    s.materials = [...(s.materials ?? []), ...(input.materials ?? []).map((m) => ({ ...m, addedAt: Date.now() }))];
+  });
+  if (!stage) throw new Error('Room not found');
+  const last = stage.scenes[stage.scenes.length - 1];
+  const previousSpeeches = last ? last.actions.filter((a) => a.type === 'speech').map((a) => (a as { text: string }).text) : [];
+  await buildScenes(run, stage, outline.outlines, { startOrder: stage.scenes.length, previousSpeeches, userProfile: input.userProfile, languageDirective: stage.languageDirective });
+}
+
+/**
+ * Builds and appends scenes for the given outlines. Content is prewarmed in
+ * parallel; lecture scripts stay strictly ordered because each page continues
+ * from the previous page's speech.
+ */
+async function buildScenes(
+  run: Run,
+  stage: Stage,
+  outlines: SceneOutline[],
+  opts: { startOrder: number; previousSpeeches: string[]; userProfile?: RunInput['userProfile']; languageDirective?: string },
+) {
+  const agents = stage.agents;
+  const directive = opts.languageDirective ?? stage.languageDirective;
+  const allTitles = [...stage.outlines.map((o) => o.title)];
+  const totalPages = allTitles.length;
   const concurrency = Math.max(1, Math.min(10, Number(process.env.PARALLEL_SCENE_CONCURRENCY ?? 3) || 1));
-  const outlines = outline.outlines;
   const contentPromises: (Promise<SceneContent> | undefined)[] = [];
   const startContent = (i: number) => {
     if (i >= outlines.length || contentPromises[i]) return;
     contentPromises[i] = step(run, `scene:${i}:content`, i === 0 ? 2 : 5, () =>
-      buildContent(outlines[i], outline.languageDirective, agents),
+      buildContent(outlines[i], directive, agents),
     );
     contentPromises[i]!.catch(() => {});
   };
   for (let i = 0; i < concurrency; i++) startContent(i);
 
   const discussionPoints = planDiscussionPoints(outlines, agents);
-  let previousSpeeches: string[] = [];
+  let previousSpeeches = opts.previousSpeeches;
   let created = false;
   for (let i = 0; i < outlines.length; i++) {
     startContent(i);
@@ -187,14 +267,14 @@ async function execute(run: Run, input: RunInput) {
         outline: o,
         content,
         agents,
-        languageDirective: outline.languageDirective,
-        ctx: { pageIndex: i + 1, totalPages: outlines.length, allTitles: outlines.map((x) => x.title), previousSpeeches },
+        languageDirective: directive,
+        ctx: { pageIndex: opts.startOrder + i + 1, totalPages, allTitles, previousSpeeches },
         discussionPoint: discussionPoints.has(i),
-        userProfile: input.userProfile?.nickname ? `Student: ${input.userProfile.nickname}${input.userProfile.bio ? ` — ${input.userProfile.bio}` : ''}` : '',
+        userProfile: opts.userProfile?.nickname ? `Student: ${opts.userProfile.nickname}${opts.userProfile.bio ? `. ${opts.userProfile.bio}` : ''}` : '',
       }),
     );
     previousSpeeches = actions.filter((a) => a.type === 'speech').map((a) => (a as { text: string }).text);
-    const scene: Scene = { id: `scene_${nanoid(8)}`, outlineId: o.id, type: o.type, title: o.title, order: i + 1, content, actions };
+    const scene: Scene = { id: `scene_${nanoid(8)}`, outlineId: o.id, type: o.type, title: o.title, order: opts.startOrder + i + 1, content, actions };
     await updateStage(stage.id, (s) => {
       s.scenes.push(scene);
       s.scenes.sort((a, b) => a.order - b.order);
@@ -208,6 +288,10 @@ async function execute(run: Run, input: RunInput) {
 
   const final = await updateStage(stage.id, (s) => {
     s.status = s.scenes.length ? 'ready' : 'failed';
+    s.buildRunId = undefined;
+    // Drop outlines whose scenes failed so the room never shows them as queued.
+    const built = new Set(s.scenes.map((x) => x.outlineId));
+    s.outlines = s.outlines.filter((x) => built.has(x.id));
   });
   if (!final?.scenes.length) throw new Error('No scenes could be generated');
   emit(run, { type: 'state', state: 'completed' });

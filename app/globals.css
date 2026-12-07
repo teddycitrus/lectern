@@ -3,28 +3,35 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #f7f7f8;
-  --surface: #ffffff;
-  --surface-2: #f2f2f4;
-  --border: #e4e4e7;
-  --text: #18181b;
-  --muted: #71717a;
-  --primary: #722ed1;
-  --primary-soft: #f3ebff;
-  --attention: #f59e0b;
-  --ok: #10b981;
-  --bad: #ef4444;
+  --bg: #f5f5f7;
+  --surface: #fcfcfd;
+  --surface-2: #efeff2;
+  --border: #e3e3e8;
+  --text: #17171c;
+  --muted: #676772;
+  --primary: #2f5bd8;
+  --primary-ink: #2a52c4;
+  --primary-soft: #e8edfc;
+  --attention: #b45309;
+  --ok: #059669;
+  --bad: #dc2626;
+  --shadow: 220 30% 20%;
 }
 
 .dark {
-  --bg: #111113;
-  --surface: #1a1a1d;
-  --surface-2: #232327;
-  --border: #2e2e33;
-  --text: #ececef;
-  --muted: #9a9aa3;
-  --primary: #8b47ea;
-  --primary-soft: #2a1d3f;
+  --bg: #0e0e11;
+  --surface: #16161a;
+  --surface-2: #1f1f24;
+  --border: #2a2a31;
+  --text: #ececf0;
+  --muted: #9c9ca7;
+  --primary: #4468e0;
+  --primary-ink: #8ea6f8;
+  --primary-soft: #1b2340;
+  --attention: #f59e0b;
+  --ok: #34d399;
+  --bad: #f87171;
+  --shadow: 230 40% 2%;
 }
 
 @theme inline {
@@ -35,12 +42,14 @@
   --color-ink: var(--text);
   --color-muted: var(--muted);
   --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
   --color-primary-soft: var(--primary-soft);
   --color-attention: var(--attention);
   --color-ok: var(--ok);
   --color-bad: var(--bad);
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-mono-face), ui-monospace, monospace;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html,
@@ -52,6 +61,28 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
+  font-feature-settings: 'ss01', 'cv11';
+}
+
+::selection {
+  background: color-mix(in oklab, var(--primary) 25%, transparent);
+}
+
+/* Thin, quiet scrollbars for the side panels. */
+.scroll-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--muted) 35%, transparent) transparent;
+}
+
+.shadow-soft {
+  box-shadow:
+    0 1px 2px hsl(var(--shadow) / 0.06),
+    0 8px 24px -8px hsl(var(--shadow) / 0.14);
+}
+.shadow-float {
+  box-shadow:
+    0 1px 2px hsl(var(--shadow) / 0.08),
+    0 18px 48px -12px hsl(var(--shadow) / 0.28);
 }
 
 /* Slide text keeps authored inline styles; reset browser margins only. */
@@ -150,6 +181,53 @@ body {
     transform: scaleY(1);
   }
 }
+/* A new scene settles in; slide elements follow in reading order. */
+@keyframes scene-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes el-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes indeterminate {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(320%);
+  }
+}
 @keyframes shimmer {
   from {
     transform: translateX(-100%);
@@ -157,6 +235,34 @@ body {
   to {
     transform: translateX(100%);
   }
+}
+
+.scene-in {
+  animation: scene-in 0.5s var(--ease-out-expo) both;
+}
+.el-in {
+  animation: el-in 0.55s var(--ease-out-expo) both;
+}
+.pop-in {
+  animation: pop-in 0.22s var(--ease-out-expo) both;
+}
+
+/* Agent info card: shown on hover or keyboard focus after a short delay. */
+.agent-card {
+  opacity: 0;
+  transform: translateY(4px) scale(0.97);
+  pointer-events: none;
+  transition:
+    opacity 0.16s ease,
+    transform 0.2s var(--ease-out-expo);
+  transition-delay: 0s;
+}
+.agent-anchor:hover > .agent-card,
+.agent-anchor:focus-visible > .agent-card,
+.agent-anchor:focus-within > .agent-card {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.18s;
 }
 
 .wb-el {

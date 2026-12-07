@@ -351,6 +351,10 @@ export interface Stage {
   status: 'generating' | 'ready' | 'failed';
   error?: string;
   interactiveMode?: boolean;
+  /** The generation run currently building scenes, for live progress. */
+  buildRunId?: string;
+  /** Files added to this room, newest last. */
+  materials?: { name: string; pages?: number; addedAt: number }[];
 }
 
 export interface StageSummary {
@@ -358,5 +362,8 @@ export interface StageSummary {
   name: string;
   createdAt: number;
   sceneCount: number;
+  outlineCount: number;
   status: Stage['status'];
+  buildRunId?: string;
+  agents: Pick<Agent, 'id' | 'name' | 'avatar' | 'color' | 'role'>[];
 }
